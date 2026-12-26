@@ -1,1 +1,95 @@
 
+
+
+
+### Block 2: Ordner & Python-Umgebung 
+
+5. **Schritt 2.1 – Ordner anlegen:** Öffne das Terminal in VS Code und erstelle die Verzeichnisse:
+```bash
+cd ~/rahmennummer-controller
+mkdir -p docs data/synthetic data/output src tests
+
+```
+
+
+*Done:* `ls -la` zeigt alle Unterordner.
+6. **Schritt 2.2 – `.venv` erstellen:**
+```bash
+python3 -m venv .venv
+
+```
+
+
+*Done:* Ordner `.venv` existiert.
+7. **Schritt 2.3 – `.venv` aktivieren:**
+```bash
+source .venv/bin/activate
+
+```
+
+
+*Done:* Vor dem Prompt steht `(.venv)`.
+8. **Schritt 2.4 – Pakete installieren:**
+```bash
+python3 -m pip install --upgrade pip
+pip install pandas openpyxl pytest
+
+```
+
+
+*Done:* Installation läuft ohne Fehler durch.
+
+---
+
+### Block 3: Testdaten anlegen 
+
+9. **Schritt 3.1 – CSV-Datei erstellen:** Lege `data/synthetic/raeder_export.csv` mit den Spalten `rahmennummer`, `steuerregime`, `ek_netto`, `vk_netto`, `ust_ausgewiesen`, `uebergabe_ok`, `zahlung_ok` an. *Done:* Datei ist gespeichert.
+10. **Schritt 3.2 – Positivfall eintragen:** 1 Zeile mit gültiger Rahmennummer, `§ 25a`, `ust_ausgewiesen=nein`, positiver Marge, `uebergabe_ok=ja`, `zahlung_ok=ja`. *Done:* Erwartung später = `OK`.
+11. **Schritt 3.3 – Warnungsfälle eintragen:** 1–2 Zeilen mit fehlender Übergabe (`nein`) oder offener Zahlung (`nein`). *Done:* Erwartung später = `WARNUNG`.
+12. **Schritt 3.4 – Fehlerfälle eintragen:** 1 Zeile mit doppelter Rahmennummer, 1 Zeile mit `EU_B2B` + `§ 25a` (oder USt trotz `§ 25a`), 1 Zeile mit `vk_netto < ek_netto`. *Done:* Erwartung später = `FEHLER`.
+
+---
+
+### Block 4: Prüflogik schreiben (`src/checks.py`)
+
+13. **Schritt 4.1 – Datentyp für Ergebnis definieren:** Erstelle eine kleine Struktur/Funktion `pruefe_zeile(row, gesehene_rahmennummern)` mit `status`, `gruende` (Liste) und `freigabe_sperre`. *Done:* Funktion ist importierbar.
+14. **Schritt 4.2 – Pflichtfelder & Dubletten prüfen:** Leere/doppelte `rahmennummer` (nach `.strip().upper()`) als `FEHLER` markieren. *Done:* Dubletten-Regel steht.
+15. **Schritt 4.3 – Steuerregeln prüfen:** Konflikt `EU_B2B` + `§ 25a` sowie `§ 25a` + `ust_ausgewiesen == "ja"` als `FEHLER` markieren. *Done:* §-25a-Regel steht.
+16. **Schritt 4.4 – Marge prüfen:** Wenn `vk_netto < ek_netto`, `FEHLER` (`NEGATIVE_MARGIN`) setzen. *Done:* Margen-Regel steht.
+17. **Schritt 4.5 – Beleg-/Zahlungs-Warnungen prüfen:** Fehlende Übergabe oder offene Zahlung als `WARNUNG` setzen (nur hochstufen, wenn noch kein `FEHLER`). *Done:* Priorität `FEHLER > WARNUNG > OK` greift.
+
+---
+
+### Block 5: Einstieg & erster Lauf (`src/run.py`)
+
+18. **Schritt 5.1 – CSV laden & Spalten prüfen:** In `src/run.py` die CSV mit `pandas.read_csv(..., dtype=str)` einlesen und auf fehlende Pflichtspalten prüfen. *Done:* Saubere Fehlermeldung bei falschem Export.
+19. **Schritt 5.2 – `checks.py` anwenden:** Über alle Zeilen iterieren und `status`, `gruende`, `freigabe_sperre` als neue Spalten anhängen. *Done:* Ergebnis-DataFrame ist gefüllt.
+20. **Schritt 5.3 – Konsolen-Summary ausgeben:** Counts für `OK`, `WARNUNG`, `FEHLER` ausgeben. *Done:* `python3 src/run.py` druckt eine klare Übersicht.
+21. **Schritt 5.4 – Erstes Excel schreiben:** Mit `to_excel(..., index=False)` nach `data/output/monatsliste_check.xlsx` schreiben. *Done:* Datei öffnet sich in Excel/Numbers.
+
+---
+
+### Block 6: Ampel-Excel veredeln (`src/excel_export.py`)
+
+22. **Schritt 6.1 – Modul auslagern:** Excel-Schreiblogik aus `src/run.py` in `src/excel_export.py` verschieben. *Done:* `run.py` bleibt kurz.
+23. **Schritt 6.2 – Ampelfarben setzen:** Mit `openpyxl` `OK` grün, `WARNUNG` gelb und `FEHLER` rot einfärben. *Done:* Status-Zellen sind visuell sofort unterscheidbar.
+24. **Schritt 6.3 – Lesbarkeit & Filter:** Kopfzeile fixieren (`freeze_panes`), Autofilter aktivieren und Spaltenbreiten grob anpassen. *Done:* Kein Text abgeschnitten.
+25. **Schritt 6.4 – Review-Tab ergänzen:** Zweites Sheet `Prioritaet_Review` anlegen, das nur `FEHLER` und `WARNUNG` enthält. *Done:* Steuerberatung sieht sofort die offenen Fälle.
+
+---
+
+### Block 7: Tests & Git-Stand
+
+26. **Schritt 7.1 – Unit-Tests schreiben:** In `tests/test_checks.py` je einen Test für `OK`, `WARNUNG`, Dublette, `EU_B2B`+`§ 25a` und negative Marge anlegen. *Done:* Tests sind geschrieben.
+27. **Schritt 7.2 – `pytest` ausführen:** Im Terminal `pytest` starten. *Done:* Alle Tests grün.
+28. **Schritt 7.3 – Reproduzierbarkeit prüfen:** `data/output/monatsliste_check.xlsx` löschen und `python3 src/run.py` erneut ausführen. *Done:* Datei wird sauber neu erzeugt.
+29. **Schritt 7.4 – Commit sichern:** `docs/`, `src/`, `tests/` und `data/synthetic/` committen (keine sensiblen Echtdaten). *Done:* `git status` sauber.
+
+---
+
+### Block 8: Späterer LLM-Schritt (erst nach Schritt 7.4)
+
+30. **Schritt 8.1 – Rückfrage-Entwurf ergänzen:** Nur für Zeilen mit `FEHLER`/`WARNUNG` einen kurzen Textvorschlag für Rückfragen an Backoffice/Steuerberatung generieren lassen. *Done:* Text ist hilfreich.
+31. **Schritt 8.2 – Guardrail testen:** Sicherstellen, dass der LLM-Text den deterministischen `status` aus `checks.py` nie überschreibt. *Done:* `pytest` bleibt grün.
+
+
